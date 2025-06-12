@@ -586,16 +586,20 @@ def main():
     filepath_gen='20250528_HEK_NLSHalo_M18_F4_CS4' #add your coverslip name here
 
     filepath_channel1 = filepath_gen+'_Fluo4'
-    filepath_channel2 =  filepath_gen+'_SiRMaP'
+    filepath_channel2 = filepath_gen+'_SiRMaP'
 
-    output_folder_path = os.path.join(os.getcwd(), filepath_gen)
+    # Path to the CSV folder (relative to your script's location)
+    csv_folder_path = os.path.abspath(os.path.join(os.getcwd(), '..', 'csv_files'))
+
+    # Full output path — e.g., where you want to save outputs related to this coverslip
+    output_folder_path = os.path.join(csv_folder_path, filepath_gen)
     if not os.path.exists(output_folder_path):
         os.makedirs(output_folder_path)
 
     
     # Read fluorescence data for both channels
-    data_channel1 = read_fluorescence_data(filepath_channel1+'.csv')
-    data_channel2 = read_fluorescence_data(filepath_channel2+'.csv')
+    data_channel1 = read_fluorescence_data(os.path.join(csv_folder_path, filepath_channel1 + '.csv'))
+    data_channel2 = read_fluorescence_data(os.path.join(csv_folder_path, filepath_channel1 + '.csv'))
 
     # Drop final values of the data frame if needed
     # data_channel1 = data_channel1.iloc[:2400,:].reset_index(drop=True)
@@ -971,12 +975,15 @@ if __name__ == "__main__":
 
 filepath_gen='20250528_HEK_NLSHalo_M18_F4_CS4' #change the filename based on which 
 
-output_folder_path = os.path.join(os.getcwd(), filepath_gen)
+# Path to the CSV folder (relative to your script's location)
+csv_folder_path = os.path.abspath(os.path.join(os.getcwd(), '..', 'csv_files'))
+# Full output path — e.g., where you want to save outputs related to this coverslip
+output_folder_path = os.path.join(csv_folder_path, filepath_gen)
 if not os.path.exists(output_folder_path):
    os.makedirs(output_folder_path)
 
-filepath_channel1 = filepath_gen+'_Fluo4.csv'
-filepath_channel2 = filepath_gen+'_SiRMaP.csv'
+filepath_channel1 = csv_folder_path+ filepath_gen+ '_Fluo4.csv'
+filepath_channel2 = csv_folder_path+ filepath_gen+ '_SiRMaP.csv'
 
     # Read fluorescence data for both channels
 data_channel1 = read_fluorescence_data(filepath_channel1)
