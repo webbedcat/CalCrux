@@ -11,8 +11,6 @@ Contains:
     3. analyze_all_rois()
 """
 
-
-
 import os
 import numpy as np
 import tifffile
@@ -205,12 +203,14 @@ def analyze_sensor_data(
             len(average_beat)
         )
 
+        plot_path = os.path.join(filepath, "fitted_sigmoid.png")
+
         popt, pcov = fit_calcium_sigmoid(
             time,
             average_beat,
-            plot_fit=plot_fit
+            plot_fit=plot_fit,
+            save_path=plot_path
         )
-
         # Remove NaN values
         nan_mask = ~np.isnan(average_beat)
 
@@ -534,10 +534,16 @@ def analyze_all_rois(
                     len(average_beat)
                 )
 
+                plot_path = os.path.join(
+                    filepath,
+                    f"ROI_{roi_idx + 1}_fitted_sigmoid.png"
+                )
+
                 popt, pcov = fit_calcium_sigmoid(
                     time,
                     average_beat,
-                    plot_fit=plot_fit
+                    plot_fit=plot_fit,
+                    save_path=plot_path
                 )
 
                 # Remove NaN values
