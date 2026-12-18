@@ -125,3 +125,26 @@ def correct_baseline(signal, frame_rate=68, pacing_frequency=1):
     trendline = slope * x + first_value
 
     return corrected_signal, trendline
+from scipy.signal import savgol_filter
+
+
+def sav(data, window_length=9, polyorder=2):
+    data = np.asarray(data, dtype=float)
+
+    if data.ndim != 1:
+        raise ValueError("Input must be a one-dimensional array.")
+
+    if window_length % 2 == 0:
+        raise ValueError("window_length must be odd.")
+
+    if window_length > len(data):
+        raise ValueError("window_length cannot exceed the data length.")
+
+    if polyorder >= window_length:
+        raise ValueError("polyorder must be smaller than window_length.")
+
+    return savgol_filter(
+        data,
+        window_length=window_length,
+        polyorder=polyorder
+    )
