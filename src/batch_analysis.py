@@ -1,286 +1,837 @@
-"""
-
-@author: Ursa Maity @Bruegmann Lab
-"""
-
 
 # -*- coding: utf-8 -*-
 """
-Main script for calcium transient analysis.
+Batch analysis functions for CalCrux.
 
-Edit the USER SETTINGS section before running.
+@author: Ursa Maity @Bruegmann Lab
 
-Available analysis modes:
-    "average"        : Average fluorescence across all ROIs.
-    "individual_rois": Analyze each ROI separately.
+Contains:
+    1. get_filepaths()
+    2. analyze_sensor_data()
+    3. analyze_all_rois()
 """
 
 import os
-import time
 import numpy as np
-import pandas as pd
+import tifffile
 
-from batch_analysis import (
-    get_filepaths,
-    analyze_sensor_data,
-    analyze_all_rois
+from scipy.signal import medfilt
+
+
+import os
+import numpy as np
+import tifffile
+
+from scipy.signal import medfilt
+
+from read_roi import read_roi_zip
+
+from roi_extraction import extract_roi_signals
+
+from calcium_transient_analysis import (
+    average_over_beats,
+    sigmoid_5_param,
+    fit_calcium_sigmoid,
+    analyze_calcium_transient,
+    calculate_peak_width,
+    calculate_upstroke_velocity
 )
 
+from roi_extraction import (
+    extract_roi_signals
+)
+
+from signal_processing import (
+    average_roi_signals,
+    calculate_F_over_F0,
+    correct_baseline,
+    sav
+)
 
 # ============================================================
-# USER SETTINGS
+# 1. GET FILEPATHS
 # ============================================================
 
-# Main experimental folder
-folder_name = "hiPSC_CM_Ca_sensors"
+def get_filepaths(folder_name, sensors, pacing, start_i, end_i):
+    """
+    Generates filepaths for all N subfolders within the given
+    folder_name and sensors, stopping when an Ni folder is not found.
 
-# Sensors to analyze
-sensors = ["Calbryte520"]
+    Args:
+        folder_name (str): Base experimental folder.
+        sensors (list): List of sensor names.
+        pacing (str): Pacing frequency.
+        start_i (int): First N folder number.
+        end_i (int): Last N folder number.
 
-# Pacing conditions
-pacing = "1Hz"
-pacing_frequency = 1
+    Returns:
+        list: A list of filepaths.
+    """
 
-# Frame rate
-frame_rate = 68
+    filepaths = []
 
-# Select analysis mode
-analysis_mode = "average"
+    for sensor in sensors:
+        i = start_i
 
-# N-folder range
-start_i = 1
-end_i = 10
+        while i < end_i + 1:
 
-# Signal processing options
-filter_flag = True
-FbyF0_flag = True
-trendline_flag = True
+            subfolder_name = f"N{i}"
 
-# Number of initial frames used for F0 calculation
-baseline_frames = 1
+            folder_path = os.path.join(
+                folder_name,
+                sensor,
+                pacing,
+                subfolder_name
+            )
 
-# Filtering parameters
-median_size = 7
-savgol_window = 9
-savgol_polyorder = 2
+            if not os.path.exists(folder_path):
+                break
 
-# Sigmoid fitting
-plot_fit = False
+            if os.listdir(folder_path):
+                filepaths.append(folder_path)
 
-# Individual ROI analysis settings
-r_squared_threshold = 0.9
+            i += 1
 
-# Output file
-output_file = f"{folder_name}_{pacing}_analysis.xlsx"
+    return filepaths
 
 
 # ============================================================
-# ANALYSIS
+# 2. ANALYZE SENSOR DATA
 # ============================================================
 
-def main():
+def analyze_sensor_data(
+    filepath,
+    pacing_frequency,
+    frame_rate=68,
+    filter_flag=True,
+    FbyF0_flag=True,
+    trendline_flag=True,
+    baseline_frames=1,
+    median_size=7,
+    savgol_window=9,
+    savgol_polyorder=2,
+    plot_fit=False
+):
+    """
+    Analyzes average fluorescence across all ROIs.
 
-    start_time = time.time()
+    Returns:
+        analysis: Dictionary containing analysis results.
+        fitted_sigmoid: Fitted calcium transient.
+        average_beat: Average calcium transient.
+    """
 
-    all_filepaths = get_filepaths(
-        folder_name,
-        sensors,
-        pacing,
-        start_i,
-        end_i
-    )
+    try:
 
-    if not all_filepaths:
-        print("No experimental folders found.")
-        return
+        # Load image data
+        tiff_file_path = os.path.join(filepath, "beats.tif")
 
-    print(f"Found {len(all_filepaths)} experimental folders.")
+        # Extract ROI signals
+        roi_file_path = os.path.join(filepath, "rois.zip")
 
-    with pd.ExcelWriter(output_file, engine="openpyxl") as writer:
+        rois = read_roi_zip(roi_file_path)
 
-        for sensor in sensors:
+        original_video = tifffile.imread(tiff_file_path)
 
-            sensor_paths = [
-                path for path in all_filepaths
-                if sensor in path
-            ]
+        roi_signals = extract_roi_signals(
+            original_video,
+            rois
+        )
 
-            if not sensor_paths:
-                print(f"No data found for {sensor}.")
-                continue
+        # Filtering settings
+        med_flag = filter_flag
+        savgol_flag = filter_flag
 
-            print(f"\nAnalyzing sensor: {sensor}")
+        # Average ROI signals
+        average_roi_noisy = average_roi_signals(
+            roi_signals
+        )
 
-            if analysis_mode == "average":
+        # Median filtering
+        if med_flag:
 
-                results = []
+            average_roi_med = medfilt(
+                average_roi_noisy,
+                median_size
+            )
 
-                average_signals = {}
-                fitted_signals = {}
+        else:
 
-                for filepath in sensor_paths:
+            average_roi_med = average_roi_noisy
 
-                    print(f"Analyzing {filepath}")
+        # Savitzky-Golay denoising
+        if savgol_flag:
 
-                    analysis, fitted, average_beat = analyze_sensor_data(
-                        filepath,
-                        pacing_frequency,
-                        frame_rate=frame_rate,
-                        filter_flag=filter_flag,
-                        FbyF0_flag=FbyF0_flag,
-                        trendline_flag=trendline_flag,
-                        baseline_frames=baseline_frames,
-                        median_size=median_size,
-                        savgol_window=savgol_window,
-                        savgol_polyorder=savgol_polyorder,
-                        plot_fit=plot_fit
-                    )
+            average_roi = sav(
+                average_roi_med,
+                savgol_window,
+                savgol_polyorder
+            )
 
-                    if analysis:
+        else:
 
-                        n_number = os.path.basename(filepath)
+            average_roi = average_roi_med
 
-                        analysis["N"] = n_number
-                        results.append(analysis)
+        # Calculate F/F0
+        if FbyF0_flag:
 
-                        average_signals[n_number] = average_beat
-                        fitted_signals[n_number] = fitted
+            average_roi_FbyF0 = calculate_F_over_F0(
+                average_roi
+            )
 
-                if results:
+        else:
 
-                    pd.DataFrame(results).to_excel(
-                        writer,
-                        sheet_name=f"{sensor}_Analysis",
-                        index=False
-                    )
+            average_roi_FbyF0 = average_roi
 
-                # Save averaged and fitted signals
-                for sheet_suffix, signal_dict in [
-                    ("Avg_beat", average_signals),
-                    ("Fits", fitted_signals)
-                ]:
+        # Correct photobleaching / baseline
+        if trendline_flag:
 
-                    if signal_dict:
+            corrected_FbyF0, trendline = correct_baseline(
+                average_roi_FbyF0,
+                frame_rate,
+                pacing_frequency
+            )
 
-                        max_len = max(
-                            len(signal)
-                            for signal in signal_dict.values()
-                        )
+        else:
 
-                        signal_data = {}
+            corrected_FbyF0 = average_roi_FbyF0
 
-                        for n_name, signal in signal_dict.items():
+        # Average over beats
+        all_beats, average_beat = average_over_beats(
+            corrected_FbyF0,
+            frame_rate,
+            pacing_frequency
+        )
 
-                            padded = np.full(max_len, np.nan)
+        # Fit 5-parameter sigmoid
+        time = np.linspace(
+            0,
+            len(average_beat) * 1000 / frame_rate,
+            len(average_beat)
+        )
 
-                            padded[:len(signal)] = signal
+        popt, pcov = fit_calcium_sigmoid(
+            time,
+            average_beat,
+            plot_fit=plot_fit
+        )
 
-                            signal_data[n_name] = padded
+        # Remove NaN values
+        nan_mask = ~np.isnan(average_beat)
 
-                        time_array = (
-                            np.arange(max_len) / frame_rate
-                        )
+        average_beat = average_beat[nan_mask]
 
-                        signal_data = {
-                            "Time (s)": time_array,
-                            **signal_data
-                        }
+        time = time[nan_mask]
 
-                        pd.DataFrame(signal_data).to_excel(
-                            writer,
-                            sheet_name=f"{sensor}_{sheet_suffix}",
-                            index=False
-                        )
+        fitted_sigmoid = sigmoid_5_param(
+            time,
+            *popt
+        )
 
-            elif analysis_mode == "individual_rois":
+        # Percentages to analyze
+        percentages = [10, 20, 30, 50, 90]
 
-                all_results = []
+        fit_results = analyze_calcium_transient(
+            fitted_sigmoid,
+            time
+        )
 
-                # Keep track of rejected ROIs across N-folders
-                rejected_rois = set()
+        A1, A2, t0, tau1, tau2 = popt
 
-                for filepath in sensor_paths:
+        og_results = analyze_calcium_transient(
+            average_beat,
+            time
+        )
 
-                    print(f"Analyzing {filepath}")
+        # Access individual values
+        baseline = og_results["Baseline"]
 
-                    roi_results = analyze_all_rois(
-                        filepath,
-                        pacing_frequency,
-                        frame_rate=frame_rate,
-                        filter_flag=filter_flag,
-                        FbyF0_flag=FbyF0_flag,
-                        trendline_flag=trendline_flag,
-                        baseline_frames=baseline_frames,
-                        median_size=13,
-                        savgol_window=13,
-                        savgol_polyorder=2,
-                        rejected_rois=rejected_rois,
-                        r_squared_threshold=r_squared_threshold,
-                        plot_fit=plot_fit
-                    )
+        peak_amplitude = og_results["Peak amplitude"]
 
-                    n_number = os.path.basename(filepath)
+        rise_start_time = fit_results["Rise start time"]
 
-                    for result in roi_results:
-                        result["N"] = n_number
+        peak_time = og_results["Peak time"]
 
-                    all_results.extend(roi_results)
+        # Calculate peak widths
+        peak_widths = calculate_peak_width(
+            fitted_sigmoid,
+            time,
+            percentages
+        )
 
-                    # Add average row for each experimental sample
-                    valid_results = [
-                        result for result in roi_results
-                        if np.isfinite(result["Amplitude"])
-                    ]
+        # Access time point values
+        t_10 = time[peak_widths[10]["Left idx"]]
 
-                    if valid_results:
+        t_20 = time[peak_widths[20]["Left idx"]]
 
-                        numeric_keys = [
-                            key for key in valid_results[0]
-                            if key not in ("ROI", "N")
-                        ]
+        t_30 = time[peak_widths[30]["Left idx"]]
 
-                        average_result = {
-                            "ROI": "Average",
-                            "N": n_number
-                        }
+        t_50 = time[peak_widths[50]["Left idx"]]
 
-                        for key in numeric_keys:
+        t_50_dec = time[peak_widths[50]["Right idx"]]
 
-                            values = [
-                                result[key]
-                                for result in valid_results
-                                if np.isfinite(result[key])
-                            ]
+        t_30_dec = time[peak_widths[30]["Right idx"]]
 
-                            average_result[key] = (
-                                np.mean(values)
-                                if values else np.nan
-                            )
+        t_20_dec = time[peak_widths[20]["Right idx"]]
 
-                        all_results.append(average_result)
+        t_10_dec = time[peak_widths[10]["Right idx"]]
 
-                if all_results:
+        # Compile results
+        analysis = {
 
-                    pd.DataFrame(all_results).to_excel(
-                        writer,
-                        sheet_name=f"{sensor}_Analysis",
-                        index=False
-                    )
+            "Baseline": baseline,
 
-            else:
+            "Rise Start Time": rise_start_time,
 
-                raise ValueError(
-                    "analysis_mode must be 'average' "
-                    "or 'individual_rois'."
+            "Peak Time": peak_time,
+
+            "t_10%_on": t_10,
+
+            "t_20%_on": t_20,
+
+            "t_30%_on": t_30,
+
+            "t_50%_on": t_50,
+
+            "t_50%_off": t_50_dec,
+
+            "t_30%_off": t_30_dec,
+
+            "t_20%_off": t_20_dec,
+
+            "t_10%_off": t_10_dec,
+
+            "Amplitude": peak_amplitude,
+
+            "Tau on": tau1,
+
+            "Tau off": tau2,
+
+            "t_10%-pk": peak_time - t_10,
+
+            "t_pk-20%": t_20_dec - peak_time,
+
+        }
+
+        return analysis, fitted_sigmoid, average_beat
+
+    except Exception as e:
+
+        print(f"Error analyzing {filepath}: {e}")
+
+        return {}, np.array([]), np.array([])
+
+
+# ============================================================
+# 3. ANALYZE ALL ROIs
+# ============================================================
+
+def analyze_all_rois(
+    filepath,
+    pacing_frequency,
+    frame_rate=34,
+    filter_flag=True,
+    FbyF0_flag=True,
+    trendline_flag=True,
+    baseline_frames=1,
+    median_size=13,
+    savgol_window=13,
+    savgol_polyorder=2,
+    rejected_rois=None,
+    r_squared_threshold=0.9,
+    plot_fit=False
+):
+    """
+    Analyzes individual ROIs in a TIFF dataset.
+
+    ROIs with R-squared below the selected threshold are rejected.
+
+    Returns:
+        roi_results: List of dictionaries containing ROI results.
+    """
+
+    if rejected_rois is None:
+
+        rejected_rois = set()
+
+    roi_results = []
+
+    try:
+
+        # Load image data
+        tiff_file_path = os.path.join(
+            filepath,
+            "beats.tif"
+        )
+
+        # Extract ROI signals
+        roi_file_path = os.path.join(
+            filepath,
+            "rois.zip"
+        )
+
+        rois = read_roi_zip(roi_file_path)
+
+        original_video = tifffile.imread(
+            tiff_file_path
+        )
+
+        roi_signals = extract_roi_signals(
+            original_video,
+            rois
+        )
+
+        # Filtering settings
+        med_flag = filter_flag
+
+        savgol_flag = filter_flag
+
+        roi_num = len(rois)
+
+        amplitudes = np.zeros(roi_num)
+
+        peak_times = np.zeros(roi_num)
+
+        tau_on = np.zeros(roi_num)
+
+        tau_off = np.zeros(roi_num)
+
+        v_max = np.zeros(roi_num)
+
+        t_max = np.zeros(roi_num)
+
+        t_10 = np.zeros(roi_num)
+
+        t_20 = np.zeros(roi_num)
+
+        t_30 = np.zeros(roi_num)
+
+        t_50 = np.zeros(roi_num)
+
+        t_10_dec = np.zeros(roi_num)
+
+        t_20_dec = np.zeros(roi_num)
+
+        t_30_dec = np.zeros(roi_num)
+
+        t_50_dec = np.zeros(roi_num)
+
+        # Loop through ROIs
+        for roi_idx, roi_name in enumerate(rois.keys()):
+
+            # Skip previously rejected ROIs
+            if roi_idx in rejected_rois:
+
+                print(
+                    f"ROI {roi_idx+1}: Previously rejected. Excluding."
                 )
 
-    print("\nAnalysis complete.")
-    print(f"Results saved to: {output_file}")
+                roi_results.append({
 
-    print(
-        f"Time taken: {time.time() - start_time:.2f} seconds"
-    )
+                    "ROI": roi_idx + 1,
 
+                    "Peak Time": np.nan,
 
-if __name__ == "__main__":
-    main()
+                    "t_10%_on": np.nan,
+
+                    "t_20%_on": np.nan,
+
+                    "t_30%_on": np.nan,
+
+                    "t_50%_on": np.nan,
+
+                    "t_50%_off": np.nan,
+
+                    "t_30%_off": np.nan,
+
+                    "t_20%_off": np.nan,
+
+                    "t_10%_off": np.nan,
+
+                    "Amplitude": np.nan,
+
+                    "Tau on": np.nan,
+
+                    "Tau off": np.nan,
+
+                    "t_10%-pk": np.nan,
+
+                    "t_pk-20%": np.nan,
+
+                    "pw_10%_off": np.nan,
+
+                    "v_max": np.nan,
+
+                    "t_max": np.nan,
+
+                    "R_squared": np.nan
+
+                })
+
+                continue
+
+            try:
+
+                print(roi_idx)
+
+                average_roi_noisy = roi_signals[:, roi_idx]
+
+                # Median filter
+                if med_flag:
+
+                    average_roi_med = medfilt(
+                        average_roi_noisy,
+                        median_size
+                    )
+
+                else:
+
+                    average_roi_med = average_roi_noisy
+
+                # Savitzky-Golay denoising
+                if savgol_flag:
+
+                    average_roi = sav(
+                        average_roi_med,
+                        savgol_window,
+                        savgol_polyorder
+                    )
+
+                else:
+
+                    average_roi = average_roi_med
+
+                # Calculate F/F0
+                if FbyF0_flag:
+
+                    average_roi_FbyF0 = calculate_F_over_F0(
+                        average_roi
+                    )
+
+                else:
+
+                    average_roi_FbyF0 = average_roi
+
+                # Correct photobleaching / baseline
+                if trendline_flag:
+
+                    corrected_FbyF0, trendline = correct_baseline(
+                        average_roi_FbyF0,
+                        frame_rate,
+                        pacing_frequency
+                    )
+
+                else:
+
+                    corrected_FbyF0 = average_roi_FbyF0
+
+                # Average over beats
+                all_beats, average_beat = average_over_beats(
+                    corrected_FbyF0,
+                    frame_rate,
+                    pacing_frequency
+                )
+
+                # Fit 5-parameter sigmoid
+                time = np.linspace(
+                    0,
+                    len(average_beat) * 1000 / frame_rate,
+                    len(average_beat)
+                )
+
+                popt, pcov = fit_calcium_sigmoid(
+                    time,
+                    average_beat,
+                    plot_fit=plot_fit
+                )
+
+                # Remove NaN values
+                nan_mask = ~np.isnan(average_beat)
+
+                average_beat = average_beat[nan_mask]
+
+                time = time[nan_mask]
+
+                fitted_sigmoid = sigmoid_5_param(
+                    time,
+                    *popt
+                )
+
+                # Calculate R-squared
+                ss_res = np.sum(
+                    (average_beat - fitted_sigmoid) ** 2
+                )
+
+                ss_tot = np.sum(
+                    (average_beat - np.mean(average_beat)) ** 2
+                )
+
+                r_squared = (
+
+                    1 - (ss_res / ss_tot)
+
+                    if ss_tot != 0
+
+                    else np.nan
+
+                )
+
+                print(
+                    f"ROI {roi_idx+1}: R-squared = {r_squared:.4f}"
+                )
+
+                # Reject fits below threshold
+                if (
+                    np.isnan(r_squared)
+                    or r_squared < r_squared_threshold
+                ):
+
+                    print(
+                        f"ROI {roi_idx+1}: Poor fit "
+                        f"(R²={r_squared:.4f}). ROI excluded."
+                    )
+
+                    rejected_rois.add(roi_idx)
+
+                    print(
+                        "Updated rejected ROI list: "
+                        f"{sorted([r+1 for r in rejected_rois])}"
+                    )
+
+                    roi_results.append({
+
+                        "ROI": roi_idx + 1,
+
+                        "Peak Time": np.nan,
+
+                        "t_10%_on": np.nan,
+
+                        "t_20%_on": np.nan,
+
+                        "t_30%_on": np.nan,
+
+                        "t_50%_on": np.nan,
+
+                        "t_50%_off": np.nan,
+
+                        "t_30%_off": np.nan,
+
+                        "t_20%_off": np.nan,
+
+                        "t_10%_off": np.nan,
+
+                        "Amplitude": np.nan,
+
+                        "Tau on": np.nan,
+
+                        "Tau off": np.nan,
+
+                        "t_10%-pk": np.nan,
+
+                        "t_pk-20%": np.nan,
+
+                        "pw_10%_off": np.nan,
+
+                        "v_max": np.nan,
+
+                        "t_max": np.nan,
+
+                        "R_squared": r_squared
+
+                    })
+
+                    continue
+
+                # Percentages to analyze
+                percentages = [10, 20, 30, 50, 90]
+
+                fit_results = analyze_calcium_transient(
+                    fitted_sigmoid,
+                    time
+                )
+
+                A1, A2, t0, tau_on[roi_idx], tau_off[roi_idx] = popt
+
+                # Calculate upstroke velocity
+                try:
+
+                    v_max[roi_idx], t_max[roi_idx] = (
+                        calculate_upstroke_velocity(
+                            A1,
+                            A2,
+                            t0,
+                            tau_on[roi_idx],
+                            tau_off[roi_idx]
+                        )
+                    )
+
+                except Exception as e:
+
+                    print(
+                        f"ROI {roi_idx+1}: "
+                        f"Upstroke calculation failed: {e}"
+                    )
+
+                    v_max[roi_idx] = np.nan
+
+                    t_max[roi_idx] = np.nan
+
+                og_results = analyze_calcium_transient(
+                    average_beat,
+                    time
+                )
+
+                amplitudes[roi_idx] = np.float64(
+                    og_results["Peak amplitude"]
+                )
+
+                peak_times[roi_idx] = np.float64(
+                    og_results["Peak time"]
+                )
+
+                # Calculate peak widths
+                peak_widths = calculate_peak_width(
+                    average_beat,
+                    time,
+                    percentages
+                )
+
+                # Access time point values
+                t_10[roi_idx] = np.float64(
+                    time[peak_widths[10]["Left idx"]]
+                )
+
+                t_20[roi_idx] = np.float64(
+                    time[peak_widths[20]["Left idx"]]
+                )
+
+                t_30[roi_idx] = np.float64(
+                    time[peak_widths[30]["Left idx"]]
+                )
+
+                t_50[roi_idx] = np.float64(
+                    time[peak_widths[50]["Left idx"]]
+                )
+
+                t_50_dec[roi_idx] = np.float64(
+                    time[peak_widths[50]["Right idx"]]
+                )
+
+                t_30_dec[roi_idx] = np.float64(
+                    time[peak_widths[30]["Right idx"]]
+                )
+
+                t_20_dec[roi_idx] = np.float64(
+                    time[peak_widths[20]["Right idx"]]
+                )
+
+                t_10_dec[roi_idx] = np.float64(
+                    time[peak_widths[10]["Right idx"]]
+                )
+
+                # Compile ROI results
+                analysis_roi_dict = {
+
+                    "ROI": roi_idx + 1,
+
+                    "Peak Time": peak_times[roi_idx],
+
+                    "t_10%_on": t_10[roi_idx],
+
+                    "t_20%_on": t_20[roi_idx],
+
+                    "t_30%_on": t_30[roi_idx],
+
+                    "t_50%_on": t_50[roi_idx],
+
+                    "t_50%_off": t_50_dec[roi_idx],
+
+                    "t_30%_off": t_30_dec[roi_idx],
+
+                    "t_20%_off": t_20_dec[roi_idx],
+
+                    "t_10%_off": t_10_dec[roi_idx],
+
+                    "Amplitude": amplitudes[roi_idx],
+
+                    "Tau on": tau_on[roi_idx],
+
+                    "Tau off": tau_off[roi_idx],
+
+                    "t_10%-pk": (
+                        peak_times[roi_idx] - t_10[roi_idx]
+                    ),
+
+                    "t_pk-20%": (
+                        t_20_dec[roi_idx] - peak_times[roi_idx]
+                    ),
+
+                    "pw_10%_off": (
+                        t_10_dec[roi_idx] - t_10[roi_idx]
+                    ),
+
+                    "v_max": v_max[roi_idx],
+
+                    "t_max": t_max[roi_idx],
+
+                    "R_squared": r_squared
+
+                }
+
+                roi_results.append(
+                    analysis_roi_dict
+                )
+
+            except Exception as e:
+
+                print(
+                    f"ROI {roi_idx+1} failed: {e}"
+                )
+
+                roi_results.append({
+
+                    "ROI": roi_idx + 1,
+
+                    "Peak Time": np.nan,
+
+                    "t_10%_on": np.nan,
+
+                    "t_20%_on": np.nan,
+
+                    "t_30%_on": np.nan,
+
+                    "t_50%_on": np.nan,
+
+                    "t_50%_off": np.nan,
+
+                    "t_30%_off": np.nan,
+
+                    "t_20%_off": np.nan,
+
+                    "t_10%_off": np.nan,
+
+                    "Amplitude": np.nan,
+
+                    "Tau on": np.nan,
+
+                    "Tau off": np.nan,
+
+                    "t_10%-pk": np.nan,
+
+                    "t_pk-20%": np.nan,
+
+                    "pw_10%_off": np.nan,
+
+                    "v_max": np.nan,
+
+                    "t_max": np.nan,
+
+                    "R_squared": np.nan
+
+                })
+
+    except Exception as e:
+
+        print(f"Analysis failed: {e}")
+
+    return roi_results
