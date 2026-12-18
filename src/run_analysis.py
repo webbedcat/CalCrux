@@ -70,6 +70,7 @@ plot_fit = False
 # Individual ROI analysis settings
 r_squared_threshold = 0.9
 
+
 # Output file
 output_file = f"{folder_name}_{pacing}_analysis.xlsx"
 
