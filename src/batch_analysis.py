@@ -35,11 +35,11 @@ from batch_analysis import (
 folder_name = "hiPSC_CM_Ca_sensors"
 
 # Sensors to analyze
-sensors = ["jgCaMP6s"]
+sensors = ["Calbryte520"]
 
 # Pacing conditions
-pacing = "2Hz"
-pacing_frequency = 2
+pacing = "1Hz"
+pacing_frequency = 1
 
 # Frame rate
 frame_rate = 68
