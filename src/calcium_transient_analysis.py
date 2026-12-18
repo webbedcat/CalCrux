@@ -152,7 +152,7 @@ def sigmoid_5_param(t, A1, A2, t0, tau1, tau2):
     )
 
 
-def fit_calcium_sigmoid(time, signal, plot_fit=False, p0=None):
+def fit_calcium_sigmoid(time, signal, plot_fit=False, p0=None, save_path=None):
     """
     Fit a five-parameter sigmoid to a calcium transient.
 
@@ -214,28 +214,27 @@ def fit_calcium_sigmoid(time, signal, plot_fit=False, p0=None):
 
             plt.figure(figsize=(8, 5))
 
-            plt.plot(time, signal, "b-", label="Original signal")
+            plt.plot(time, signal, "k--", label="Averaged beat")
 
             plt.plot(
                 time,
                 sigmoid_5_param(time, *popt),
-                "r-",
+                "g-",
                 label="Sigmoid fit"
             )
 
             A1, A2, t0, tau1, tau2 = popt
 
-            plt.scatter(
-                t0,
-                sigmoid_5_param(t0, *popt),
-                label="t0"
-            )
-
             plt.xlabel("Time (ms)")
-            plt.ylabel("Signal")
+            plt.ylabel("F/F_$0$")
+            plt.title("Fitted Sigmoid Parameters:\nA1={:.2f}, A2={:.2f}, t0={:.2f}, tau1={:.2f}, tau2={:.2f}".format(*popt))
             plt.legend()
             plt.tight_layout()
-            plt.show()
+            if save_path is not None:
+                plt.savefig(save_path, dpi=300, bbox_inches="tight")
+                print(f"Sigmoid fit plot saved to {save_path}")
+
+            plt.close()
 
         return popt, pcov
 
