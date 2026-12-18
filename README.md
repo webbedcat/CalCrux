@@ -111,17 +111,17 @@ pip install -r requirements.txt
 
 ## Usage
 
-1. Place the experimental data in the appropriate directory under `data/raw/`.
-2. Configure the experimental parameters in the USER SETTINGS section of the main analysis script.
+1. Place the experimental data in the appropriate directory under `data/raw/`, following the required folder structure.
+2. Open `src/run_analysis.py` and configure the experimental parameters in the `USER SETTINGS` section.
 3. Select the calcium sensor and pacing frequency.
 4. Choose the analysis mode:
    - `average`: Analyze average fluorescence across all ROIs.
    - `individual_rois`: Analyze individual ROIs separately.
-5. Run the main script:
+5. Run the main analysis script from the repository root directory:
 
-```bash
-python src/main.py
-```
+   ```bash
+   python src/run_analysis.py
+   ```
 
 ---
 
