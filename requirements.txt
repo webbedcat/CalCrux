@@ -6,3 +6,4 @@ scikit-image
 opencv-python
 tifffile
 openpyxl
+read_roi
