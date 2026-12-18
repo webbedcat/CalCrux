@@ -76,14 +76,45 @@ Calcrux/
 
 ## Installation
 
-Clone the repository:
+### 1. Clone the repository
+
+Clone the CalCrux repository from GitHub:
 
 ```bash
-git clone <repository-url>
-cd Calcrux
+git clone https://github.com/webbedcat/CalCrux.git
+cd CalCrux
 ```
 
-Create a Python environment:
+### 2. Install Python
+
+Install Python 3.12 or a compatible version.
+
+- **Conda users:** Install [Anaconda](https://www.anaconda.com/download) or [Miniconda](https://docs.conda.io/projects/miniconda/en/latest/).
+- **Non-Conda users:** Install Python directly from [python.org](https://www.python.org/downloads/).
+
+Git must also be installed to clone the repository.
+
+### 3. Create and activate a Python environment
+
+Choose **one** of the following options.
+
+#### Option A: Using Conda (recommended)
+
+Create a dedicated Conda environment named `calcrux`:
+
+```bash
+conda create --name calcrux python=3.12
+```
+
+Activate the environment:
+
+```bash
+conda activate calcrux
+```
+
+#### Option B: Using Python venv (alternative)
+
+Create a virtual environment in the project directory:
 
 ```bash
 python -m venv .venv
@@ -91,21 +122,52 @@ python -m venv .venv
 
 Activate the environment:
 
-**Windows:**
-```bash
-.venv\Scripts\activate
+**Windows (PowerShell):**
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+**Windows (Command Prompt):**
+
+```cmd
+.venv\Scripts\activate.bat
 ```
 
 **macOS/Linux:**
+
 ```bash
 source .venv/bin/activate
 ```
 
-Install the required dependencies:
+### 4. Install the required dependencies
+
+Ensure that the selected environment is activated, then install the dependencies:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
+
+### 5. Configure VS Code (optional)
+
+If using Visual Studio Code:
+
+1. Open the CalCrux project folder.
+2. Install the Python extension by Microsoft.
+3. Press `Ctrl + Shift + P`.
+4. Select `Python: Select Interpreter`.
+5. Choose the `calcrux` Conda environment or the project's `.venv` environment, depending on your installation method.
+
+### 6. Verify the installation
+
+Run the following command to check that the required packages can be imported:
+
+```bash
+python -c "import numpy, scipy, pandas, matplotlib, skimage, cv2, tifffile; print('All packages imported successfully!')"
+```
+
+**Note:** Always activate the appropriate Python environment before running CalCrux. The Conda and venv environments are alternatives; there is no need to create both.
 
 ---
 
