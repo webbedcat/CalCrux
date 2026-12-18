@@ -3,7 +3,7 @@
 
 **Calcrux** is a Python-based analysis pipeline for processing and analyzing calcium fluorescence transients in human-induced pluripotent stem cell-derived cardiomyocytes (hiPSC-CMs).
 
-The pipeline is designed to process fluorescence microscopy videos, extract ROI-based fluorescence signals, perform signal processing and calcium transient analysis, and generate quantitative results for downstream analysis.
+The pipeline is designed to process fluorescence microscopy videos, extract manually delieneated ROI-based fluorescence signals, perform signal processing and calcium transient analysis, and generate quantitative results for downstream analysis.
 
 ---
 
@@ -69,10 +69,6 @@ Calcrux/
 ├── results/
 │
 ├── figures/
-│
-├── notebooks/
-│
-├── docs/
 │
 └── tests/
 ```
