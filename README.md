@@ -27,7 +27,7 @@ Experimental data are organized according to calcium sensor, pacing frequency, a
 data/
 └── raw/
     └── hiPSC_CM_sensors/
-        └── jgCaMP6s/
+        └── Calbryte520/
             ├── 1Hz/
             │   ├── N1/
             │   │   ├── beats.tif
